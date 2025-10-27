@@ -1,0 +1,184 @@
+﻿@page "/panier"
+@inject BlazorPanier.ViewModels.PanierViewModel PanierVM
+@inject IJSRuntime JsRuntime
+
+<h3>Mon Panier</h3>
+<!-- Messages d'alerte -->
+@if (!string.IsNullOrEmpty(messageErreur))
+{
+    <div class="alert alert-danger">@messageErreur</div>
+}
+
+@if (!string.IsNullOrEmpty(messageSucces))
+{
+    <div class="alert alert-success">@messageSucces</div>
+}
+<!-- Panier vide -->
+@if (PanierVM.Panier.Count == 0)
+{
+    <p>Le panier est vide.</p>
+}
+else
+{
+    <!-- Tableau des articles du panier -->
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Nom</th>
+                <th>Prix</th>
+                <th>Quantité</th>
+                <th>Total</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in PanierVM.Panier)
+            {
+                <tr>
+                    <td>@item.Nom</td>
+                    <td>@item.Prix.ToString("C")</td>
+                    <td>
+                        <!-- Édition de la quantité -->
+                        <input type="number"
+                               min="1"
+                               value="@item.Quantite"
+                               style="width:60px"
+                               @onchange="@(e => ModifierQuantite(item, e))" />
+                        @if (erreursStock.ContainsKey(item.ProduitId))
+                        {
+                            <div class="text-danger small">@erreursStock[item.ProduitId]</div>
+                        }
+                    </td>
+                    <td>@item.Total.ToString("C")</td> @* Utilisation de la propriété calculée *@
+                    <td>
+                        <button class="btn btn-danger btn-sm" @onclick="() => Supprimer(item)">Supprimer</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <!-- Section de validation du panier -->
+    <div class="d-flex justify-content-between align-items-center">
+        <strong>Total: @PanierVM.Panier.Sum(i => i.Total).ToString("C")</strong> @* Utilisation de la propriété calculée *@
+        <div>
+            <button class="btn btn-success" @onclick="Valider" disabled="@validationEnCours">
+                @if (validationEnCours)
+                {
+                    <span>Validation...</span>
+                }
+                else
+                {
+                    <span>Valider la commande</span>
+                }
+            </button>
+            <button class="btn btn-secondary ms-2" @onclick="ViderPanier">Vider le panier</button>
+        </div>
+    </div>
+}
+
+@code {
+    private string messageErreur = string.Empty;
+    private string messageSucces = string.Empty;
+    private bool validationEnCours = false;
+    private Dictionary<int, string> erreursStock = new();
+
+
+    // Chargement initial du panier
+    protected override async Task OnInitializedAsync()
+    {
+        await PanierVM.ChargerPanierAsync();
+    }
+
+
+    // Modification de la quantité d'un article
+    private async Task ModifierQuantite(BlazorPanier.Models.PanierItem item, ChangeEventArgs e)
+    {
+        messageErreur = string.Empty;
+        erreursStock.Remove(item.ProduitId);
+
+        if (int.TryParse(e.Value?.ToString(), out int nouvelleQuantite) && nouvelleQuantite > 0)
+        {
+            // Tentative de modification
+            bool modificationReussie = await PanierVM.ModifierQuantiteAsync(item.ProduitId, nouvelleQuantite);
+
+            if (!modificationReussie)
+            {
+                // Gestion de l'erreur de stock
+                var produit = await PanierVM.GetProduitAsync(item.ProduitId);
+                if (produit != null)
+                {
+                    erreursStock[item.ProduitId] = $"Stock insuffisant. Maximum: {produit.Quantite}";
+                }
+                else
+                {
+                    erreursStock[item.ProduitId] = "Produit non disponible";
+                }
+
+                // Recharge l'ancienne quantité
+                await PanierVM.ChargerPanierAsync();
+            }
+        }
+        else
+        {
+            // Si quantité invalide, recharger pour réafficher l'ancienne valeur
+            await PanierVM.ChargerPanierAsync();
+        }
+
+        StateHasChanged();
+    }
+
+    // Suppression d'un article du panier
+    private async Task Supprimer(BlazorPanier.Models.PanierItem item)
+    {
+        await PanierVM.SupprimerProduitAsync(item.ProduitId);
+        erreursStock.Remove(item.ProduitId);
+        messageErreur = string.Empty;
+        StateHasChanged();
+    }
+
+    // Vidage complet du panier
+    private async Task ViderPanier()
+    {
+        await PanierVM.ViderPanierAsync();
+        erreursStock.Clear();
+        messageErreur = string.Empty;
+        messageSucces = "Panier vidé avec succès";
+        StateHasChanged();
+    }
+
+    // Validation de la commande
+    private async Task Valider()
+    {
+        validationEnCours = true;
+        messageErreur = string.Empty;
+        messageSucces = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            // Validation de la commande
+            var (success, message) = await PanierVM.ValiderCommandeAsync();
+
+            if (success)
+            {
+                messageSucces = message;
+                await PanierVM.ChargerPanierAsync();
+            }
+            else
+            {
+                messageErreur = message;
+            }
+        }
+        catch (Exception ex)
+        {
+            messageErreur = $"Erreur lors de la validation : {ex.Message}";
+        }
+        finally
+        {
+            validationEnCours = false;
+            StateHasChanged();
+        }
+    }
+}
+

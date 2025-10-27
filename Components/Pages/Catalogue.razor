@@ -1,0 +1,198 @@
+﻿@page "/catalogue"
+@inject BlazorPanier.ViewModels.ProduitViewModel ProduitVM
+@inject BlazorPanier.ViewModels.PanierViewModel PanierVM
+@inject IJSRuntime JsRuntime
+
+<h3>Catalogue</h3>
+<!-- Messages d'alerte -->
+@if (!string.IsNullOrEmpty(messageErreur))
+{
+    <div class="alert alert-danger">@messageErreur</div>
+}
+
+@if (!string.IsNullOrEmpty(messageSucces))
+{
+    <div class="alert alert-success">@messageSucces</div>
+}
+
+<!-- Barre de recherche -->
+<div class="input-group mb-3">
+    <input type="text" placeholder="Recherche..." @bind="searchTerm" class="form-control" />
+    <button class="btn btn-outline-primary" type="button" @onclick="Filtrer">
+        <i class="bi bi-search"></i> Rechercher
+    </button>
+</div>
+
+<!-- États de chargement -->
+@if (filteredProducts == null)
+{
+    <p>Chargement des produits...</p>
+}
+else if (!filteredProducts.Any())
+{
+    <p>Aucun produit trouvé.</p>
+}
+else
+{
+    <!-- Tableau des produits -->
+    <table class="table">
+        <thead>
+            <tr>
+                
+                <th>Nom</th>
+                <th>Description</th>
+                <th>Prix</th>
+                <th>Stock</th>
+                <th>Quantité</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var produit in filteredProducts)
+            {
+                <tr>
+                    <td>@produit.Nom</td>
+                    <td>@produit.Description</td>
+                    <td>@produit.Prix.ToString("C")</td>
+                    <td>
+                        <!-- Indicateur de stock -->
+                        @if (produit.Quantite > 0)
+                        {
+                            <span class="text-success">@produit.Quantite en stock</span>
+                        }
+                        else
+                        {
+                            <span class="text-danger">Rupture de stock</span>
+                        }
+                    </td>
+                    <td>
+                        <!-- Indicateur de stock -->
+                        <input type="number"
+                               min="1"
+                               max="@produit.Quantite"
+                               @bind="quantites[produit.Id]"
+                               style="width:80px"
+                               disabled="@(produit.Quantite == 0)" />
+                        @if (erreursProduits.ContainsKey(produit.Id))
+                        {
+                            <div class="text-danger small">@erreursProduits[produit.Id]</div>
+                        }
+                    </td>
+                    <td>
+                        <!-- Bouton d'ajout au panier -->
+                        <button class="btn btn-primary btn-sm"
+                                @onclick="() => AjouterAuPanier(produit)"
+                                disabled="@(produit.Quantite == 0 || ajoutEnCours == produit.Id)">
+                            @if (ajoutEnCours == produit.Id)
+                            {
+                                <span>Ajout...</span>
+                            }
+                            else if (produit.Quantite == 0)
+                            {
+                                <span>Rupture</span>
+                            }
+                            else
+                            {
+                                <span>Ajouter</span>
+                            }
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private string searchTerm = "";
+    private string messageErreur = "";
+    private string messageSucces = "";
+    private Dictionary<int, int> quantites = new();
+    private Dictionary<int, string> erreursProduits = new();
+    private int? ajoutEnCours = null;
+    private List<BlazorPanier.Models.Produit> filteredProducts = new();
+
+    // Chargement initial des données
+    protected override async Task OnInitializedAsync()
+    {
+        await ProduitVM.ChargerProduitsAsync();
+        filteredProducts = ProduitVM.Produits;
+
+        // Initialise les quantités à 1 par défaut
+        foreach (var p in filteredProducts)
+            quantites[p.Id] = 1;
+
+        await PanierVM.ChargerPanierAsync();
+    }
+
+    // Filtrage des produits par recherche
+    private void Filtrer()
+    {
+        if (ProduitVM.Produits == null) return;
+
+        filteredProducts = ProduitVM.Produits
+            .Where(p => string.IsNullOrEmpty(searchTerm) ||
+                   p.Nom.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                   p.Description.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        StateHasChanged();
+    }
+
+    // Ajout d'un produit au panier
+    private async Task AjouterAuPanier(BlazorPanier.Models.Produit produit)
+    {
+        messageErreur = "";
+        messageSucces = "";
+        erreursProduits.Remove(produit.Id);
+        ajoutEnCours = produit.Id;
+        StateHasChanged();
+
+        try
+        {
+            int quantiteDemandee = quantites[produit.Id];
+
+            // Validation de la quantité
+            if (quantiteDemandee <= 0)
+            {
+                erreursProduits[produit.Id] = "La quantité doit être supérieure à 0";
+                return;
+            }
+
+            if (quantiteDemandee > produit.Quantite)
+            {
+                erreursProduits[produit.Id] = $"Quantité trop élevée. Maximum: {produit.Quantite}";
+                return;
+            }
+
+            // Tentative d'ajout au panier
+            bool ajoutReussi = await PanierVM.AjouterProduitAsync(produit, quantiteDemandee);
+
+            if (ajoutReussi)
+            {
+                messageSucces = $"{quantiteDemandee} x {produit.Nom} ajouté au panier";
+                // Réinitialiser la quantité
+                quantites[produit.Id] = 1; 
+
+                // Recharger les produits pour mettre à jour les stocks affichés
+                await ProduitVM.ChargerProduitsAsync();
+                // Re-appliquer le filtre
+                Filtrer(); 
+            }
+            else
+            {
+                erreursProduits[produit.Id] = "Erreur lors de l'ajout au panier. Stock peut-être insuffisant.";
+            }
+        }
+        catch (Exception ex)
+        {
+            messageErreur = $"Erreur: {ex.Message}";
+        }
+        finally
+        {
+            ajoutEnCours = null;
+            StateHasChanged();
+        }
+    }
+}
+

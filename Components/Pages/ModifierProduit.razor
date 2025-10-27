@@ -1,0 +1,106 @@
+﻿@page "/modifier-produit/{ProduitId:int}"
+@inject BlazorPanier.ViewModels.ProduitViewModel VM
+@inject NavigationManager Navigation
+@inject IJSRuntime JsRuntime
+
+<h3>Modifier le produit</h3>
+
+<!-- Message d'erreur général -->
+@if (!string.IsNullOrEmpty(messageErreur))
+{
+    <div class="alert alert-danger">@messageErreur</div>
+}
+
+@if (ProduitEnEdition == null)
+{
+    <p class="text-muted">Chargement du produit...</p>
+}
+else
+{
+    <!-- Formulaire d'édition avec validation -->
+    <EditForm Model="@ProduitEnEdition" OnValidSubmit="SauvegarderModification">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="mb-3">
+            <label>Nom *</label>
+            <InputText class="form-control" @bind-Value="@ProduitEnEdition.Nom" />
+            <ValidationMessage For="@(() => ProduitEnEdition.Nom)" />
+        </div>
+
+        <div class="mb-3">
+            <label>Description</label>
+            <InputText class="form-control" @bind-Value="@ProduitEnEdition.Description" />
+            <ValidationMessage For="@(() => ProduitEnEdition.Description)" />
+        </div>
+
+        <div class="mb-3">
+            <label>Prix *</label>
+            <InputNumber class="form-control" @bind-Value="@ProduitEnEdition.Prix" />
+            <ValidationMessage For="@(() => ProduitEnEdition.Prix)" />
+        </div>
+
+        <div class="mb-3">
+            <label>Quantité *</label>
+            <InputNumber class="form-control" @bind-Value="@ProduitEnEdition.Quantite" />
+            <ValidationMessage For="@(() => ProduitEnEdition.Quantite)" />
+        </div>
+
+        <!-- Boutons d'action -->
+        <button type="submit" class="btn btn-success me-2">Enregistrer</button>
+        <button type="button" class="btn btn-secondary" @onclick="RetourListe">Annuler</button>
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public int ProduitId { get; set; }
+
+    private BlazorPanier.Models.Produit? ProduitEnEdition;
+    private string messageErreur = string.Empty;
+
+    // Initialisation avec chargement du produit à modifier
+    protected override async Task OnInitializedAsync()
+    {
+        await VM.ChargerProduitsAsync();
+
+        // Récupère le produit à modifier depuis la liste
+        ProduitEnEdition = VM.Produits.FirstOrDefault(p => p.Id == ProduitId);
+        if (ProduitEnEdition != null)
+        {
+            // Crée une copie pour éviter de modifier directement la liste
+            ProduitEnEdition = new BlazorPanier.Models.Produit
+            {
+                Id = ProduitEnEdition.Id,
+                Nom = ProduitEnEdition.Nom,
+                Description = ProduitEnEdition.Description,
+                Prix = ProduitEnEdition.Prix,
+                Quantite = ProduitEnEdition.Quantite
+            };
+        }
+    }
+
+    // Sauvegarde les modifications
+    private async Task SauvegarderModification()
+    {
+        try
+        {
+            messageErreur = string.Empty;
+            if (ProduitEnEdition != null)
+            {
+                await VM.ModifierProduitAsync(ProduitEnEdition);
+                Navigation.NavigateTo("/produits");
+            }
+        }
+        catch (Exception ex)
+        {
+            messageErreur = $"Erreur lors de la modification : {ex.Message}";
+        }
+    }
+
+    // Retour à la liste sans sauvegarder
+    private void RetourListe()
+    {
+        Navigation.NavigateTo("/produits");
+    }
+}

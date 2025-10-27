@@ -1,0 +1,71 @@
+﻿@page "/ajouter-produit"
+@inject NavigationManager Navigation
+@inject BlazorPanier.ViewModels.ProduitViewModel VM
+@inject IJSRuntime JsRuntime
+
+<h3>Ajouter un nouveau produit</h3>
+
+<!-- Messages d'erreur -->
+@if (!string.IsNullOrEmpty(messageErreur))
+{
+    <div class="alert alert-danger">@messageErreur</div>
+}
+
+<!-- Formulaire de saisie du produit -->
+<EditForm Model="@VM.NouveauProduit" OnValidSubmit="AjouterProduitAsync">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="mb-3">
+        <label>Nom *</label>
+        <InputText class="form-control" placeholder="Nom" @bind-Value="@VM.NouveauProduit.Nom" />
+        <ValidationMessage For="@(() => VM.NouveauProduit.Nom)" />
+    </div>
+
+    <div class="mb-3">
+        <label>Description</label>
+        <InputText class="form-control" placeholder="Description" @bind-Value="@VM.NouveauProduit.Description" />
+        <ValidationMessage For="@(() => VM.NouveauProduit.Description)" />
+    </div>
+
+    <div class="mb-3">
+        <label>Prix *</label>
+        <InputNumber class="form-control" @bind-Value="@VM.NouveauProduit.Prix" />
+        <ValidationMessage For="@(() => VM.NouveauProduit.Prix)" />
+    </div>
+
+    <div class="mb-3">
+        <label>Quantité *</label>
+        <InputNumber class="form-control" @bind-Value="@VM.NouveauProduit.Quantite" />
+        <ValidationMessage For="@(() => VM.NouveauProduit.Quantite)" />
+    </div>
+
+    <!-- Boutons d'action -->
+    <button type="submit" class="btn btn-primary">Ajouter</button>
+    <button type="button" class="btn btn-secondary ms-2" @onclick="RetourListe">Annuler</button>
+</EditForm>
+
+@code {
+    private string messageErreur = string.Empty;
+
+    // Ajoute le produit avec validation
+    private async Task AjouterProduitAsync()
+    {
+        try
+        {
+            messageErreur = string.Empty;
+            await VM.AjouterProduitAsync();
+            Navigation.NavigateTo("/produits");
+        }
+        catch (Exception ex)
+        {
+            messageErreur = $"Erreur lors de l'ajout : {ex.Message}";
+        }
+    }
+
+    // Retour à la liste des produits
+    private void RetourListe()
+    {
+        Navigation.NavigateTo("/produits");
+    }
+}
